@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rekap Keuangan Bulanan & Goals</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-slate-50 text-slate-800 min-h-screen p-4 md:p-8 font-[Inter]" x-data="financeApp()" x-init="initApp()">
+
+    <div class="max-w-6xl mx-auto space-y-6">
+
+        <!-- HEADER -->
+        <header
+            class="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-6 rounded-3xl shadow-sm border border-slate-100 gap-4">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Rekap Keuangan 💰</h1>
+                <p class="text-sm text-slate-500">Kelola pendapatan, tabungan, dan pengeluaran Anda dengan mudah.</p>
+            </div>
+
+            <!-- SELECTOR BULAN & TAHUN -->
+            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-1.5 shadow-inner">
+                <button @click="gantiBulan(-1)"
+                    class="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-white rounded-xl transition font-bold">&lt;</button>
+
+                <select x-model="bulanAktif"
+                    class="bg-transparent font-semibold text-slate-700 outline-none cursor-pointer py-1 text-sm px-2">
+                    <option value="01">Januari</option>
+                    <option value="02">Februari</option>
+                    <option value="03">Maret</option>
+                    <option value="04">April</option>
+                    <option value="05">Mei</option>
+                    <option value="06">Juni</option>
+                    <option value="07">Juli</option>
+                    <option value="08">Agustus</option>
+                    <option value="09">September</option>
+                    <option value="10">Oktober</option>
+                    <option value="11">November</option>
+                    <option value="12">Desember</option>
+                </select>
+
+                <input type="number" x-model="tahunAktif"
+                    class="bg-transparent font-semibold text-slate-700 outline-none w-16 text-center text-sm" min="2000"
+                    max="2100">
+
+                <button @click="gantiBulan(1)"
+                    class="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-white rounded-xl transition font-bold">&gt;</button>
+            </div>
+
+            <!-- KOTAK MOTIVASI -->
+            <div class="flex bg-indigo-50/60 border border-indigo-100/80 p-3.5 rounded-2xl max-w-xs text-xs text-indigo-900 flex-col gap-1 cursor-pointer hover:bg-indigo-100/80 transition"
+                @click="gantiMotivasi()">
+                <span class="font-semibold flex items-center gap-1">💡 Motivasi (Klik ganti):</span>
+                <p class="italic leading-relaxed" x-text="motivasiAktif"></p>
+            </div>
+        </header>
+
+        <!-- KARTU RINGKASAN STATISTIK -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-col justify-between">
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Pendapatan</p>
+                <h3 class="text-xl font-bold text-emerald-600 mt-2" x-text="formatRupiah(totalPendapatan())"></h3>
+            </div>
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-col justify-between">
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Tabungan</p>
+                <h3 class="text-xl font-bold text-blue-600 mt-2" x-text="formatRupiah(totalTabungan())"></h3>
+            </div>
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-col justify-between">
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Pengeluaran</p>
+                <h3 class="text-xl font-bold text-rose-600 mt-2" x-text="formatRupiah(totalPengeluaran())"></h3>
+            </div>
+            <div
+                class="bg-gradient-to-br from-indigo-600 to-violet-700 p-5 rounded-3xl shadow-md text-white flex flex-col justify-between">
+                <p class="text-xs font-medium text-indigo-200 uppercase tracking-wider">Sisa Uang Bulan Ini</p>
+                <h3 class="text-xl font-bold mt-2" x-text="formatRupiah(sisaUang())"></h3>
+            </div>
+        </div>
+
+        <!-- GRAFIK KEUANGAN -->
+        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+            <h2
+                class="text-base font-semibold text-slate-800 border-b border-slate-100 pb-3 flex justify-between items-center">
+                <span>Grafik Keuangan Analitik</span>
+                <span x-text="namaBulanTahun()"
+                    class="text-xs bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full font-medium"></span>
+            </h2>
+            <div class="w-full h-72 flex justify-center items-center">
+                <canvas id="financeChart"></canvas>
+            </div>
+        </div>
+
+        <!-- TABEL KEUANGAN (PENDAPATAN, TABUNGAN, PENGELUARAN) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+            <!-- 1. PENDAPATAN -->
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+                <h2 class="text-base font-semibold text-slate-800 border-b border-slate-100 pb-3">Pendapatan Bulanan
+                </h2>
+                <form @submit.prevent="addPendapatan" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input type="text" x-model="formPendapatan.sumber" placeholder="Sumber (cth: Gaji)"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/50"
+                        required>
+                    <select x-model="formPendapatan.tipe"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/50">
+                        <option value="Utama">Utama</option>
+                        <option value="Sampingan">Sampingan</option>
+                        <option value="Bisnis">Bisnis</option>
+                    </select>
+                    <input type="text" x-model="formPendapatan.jumlah"
+                        @input="formatInputRupiah($event, formPendapatan, 'jumlah')" placeholder="Jumlah (Rp)"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50/50"
+                        required>
+                    <button type="submit"
+                        class="sm:col-span-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 rounded-xl text-sm transition shadow-sm shadow-emerald-600/20">Tambah
+                        Pendapatan</button>
+                </form>
+                <div class="overflow-x-auto max-h-48 overflow-y-auto pr-1">
+                    <table class="w-full text-left text-sm">
+                        <thead class="text-xs text-slate-400 uppercase border-b border-slate-100 sticky top-0 bg-white">
+                            <tr>
+                                <th class="py-2.5">Sumber</th>
+                                <th class="py-2.5">Tipe</th>
+                                <th class="py-2.5">Jumlah</th>
+                                <th class="py-2.5 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-50">
+                            <template x-for="(item, index) in currentData.pendapatan" :key="index">
+                                <tr class="hover:bg-slate-50/50 transition">
+                                    <td class="py-2.5 font-medium text-slate-700" x-text="item.sumber"></td>
+                                    <td class="py-2.5"><span
+                                            class="px-2.5 py-1 text-xs rounded-lg bg-emerald-50 text-emerald-700 font-medium"
+                                            x-text="item.tipe"></span></td>
+                                    <td class="py-2.5 text-slate-600"
+                                        x-text="formatRupiah(getCleanNumber(item.jumlah))"></td>
+                                    <td class="py-2.5 text-right"><button @click="hapusItem('pendapatan', index)"
+                                            class="text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs transition">Hapus</button>
+                                    </td>
+                                </tr>
+                            </template>
+                            <template x-if="currentData.pendapatan.length === 0">
+                                <tr>
+                                    <td colspan="4" class="py-8 text-center text-slate-400 text-xs">Belum ada data
+                                        pendapatan bulan ini.</td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2. TABUNGAN -->
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+                <h2 class="text-base font-semibold text-slate-800 border-b border-slate-100 pb-3">Tabungan Bulanan</h2>
+                <form @submit.prevent="addTabungan" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input type="text" x-model="formTabungan.keterangan" placeholder="Keterangan"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50/50"
+                        required>
+                    <select x-model="formTabungan.prioritas"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50/50">
+                        <option value="High">High</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Low">Low</option>
+                        <option value="Optional">Optional</option>
+                    </select>
+                    <input type="text" x-model="formTabungan.jumlah"
+                        @input="formatInputRupiah($event, formTabungan, 'jumlah')" placeholder="Jumlah (Rp)"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-slate-50/50"
+                        required>
+                    <button type="submit"
+                        class="sm:col-span-3 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-xl text-sm transition shadow-sm shadow-blue-600/20">Tambah
+                        Tabungan</button>
+                </form>
+                <div class="overflow-x-auto max-h-48 overflow-y-auto pr-1">
+                    <table class="w-full text-left text-sm">
+                        <thead class="text-xs text-slate-400 uppercase border-b border-slate-100 sticky top-0 bg-white">
+                            <tr>
+                                <th class="py-2.5">Keterangan</th>
+                                <th class="py-2.5">Prioritas</th>
+                                <th class="py-2.5">Jumlah</th>
+                                <th class="py-2.5 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-50">
+                            <template x-for="(item, index) in currentData.tabungan" :key="index">
+                                <tr class="hover:bg-slate-50/50 transition">
+                                    <td class="py-2.5 font-medium text-slate-700" x-text="item.keterangan"></td>
+                                    <td class="py-2.5"><span class="px-2.5 py-1 text-xs rounded-lg font-medium"
+                                            :class="getBadgeColor(item.prioritas)" x-text="item.prioritas"></span></td>
+                                    <td class="py-2.5 text-slate-600"
+                                        x-text="formatRupiah(getCleanNumber(item.jumlah))"></td>
+                                    <td class="py-2.5 text-right"><button @click="hapusItem('tabungan', index)"
+                                            class="text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs transition">Hapus</button>
+                                    </td>
+                                </tr>
+                            </template>
+                            <template x-if="currentData.tabungan.length === 0">
+                                <tr>
+                                    <td colspan="4" class="py-8 text-center text-slate-400 text-xs">Belum ada data
+                                        tabungan bulan ini.</td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 3. PENGELUARAN TETAP -->
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+                <h2 class="text-base font-semibold text-slate-800 border-b border-slate-100 pb-3">Pengeluaran Tetap</h2>
+                <form @submit.prevent="addPengeluaranTetap" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input type="text" x-model="formPengeluaranTetap.keterangan" placeholder="Keterangan"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50/50"
+                        required>
+                    <select x-model="formPengeluaranTetap.prioritas"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50/50">
+                        <option value="High">High</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Low">Low</option>
+                        <option value="Optional">Optional</option>
+                    </select>
+                    <input type="text" x-model="formPengeluaranTetap.jumlah"
+                        @input="formatInputRupiah($event, formPengeluaranTetap, 'jumlah')" placeholder="Jumlah (Rp)"
+                        class="border border-slate-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50/50"
+                        required>
+                    <button type="submit"
+                        class="sm:col-span-3 bg-rose-600 hover:bg-rose-700 text-white font-medium py-2.5 rounded-xl text-sm transition shadow-sm shadow-rose-600/20">Tambah
+                        Pengeluaran Tetap</button>
+                </form>
+                <div class="overflow-x-auto max-h-48 overflow-y-auto pr-1">
+                    <table class="w-full text-left text-sm">
+                        <thead class="text-xs text-slate-400 uppercase border-b border-slate-100 sticky top-0 bg-white">
+                            <tr>
+                                <th class="py-2.5">Keterangan</th>
+                                <th class="py-2.5">Prioritas</th>
+                                <th class="py-2.5">Jumlah</th>
+                                <th class="py-2.5 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-50">
+                            <template x-for="(item, index) in currentData.pengeluaranTetap" :key="index">
+                                <tr class="hover:bg-slate-50/50 transition">
+                                    <td class="py-2.5 font-medium text-slate-700" x-text="item.keterangan"></td>
+                                    <td class="py-2.5"><span class="px-2.5 py-1 text-xs rounded-lg font-medium"
+                                            :class="getBadgeColor(item.prioritas)" x-text="item.prioritas"></span></td>
+                                    <td class="py-2.5 text-slate-600"
+                                        x-text="formatRupiah(getCleanNumber(item.jumlah))"></td>
+                                    <td class="py-2.5 text-right"><button @click="hapusItem('pengeluaranTetap', index)"
+                                            class="text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs transition">Hapus</button>
+                                    </td>
+                                </tr>
+                            </template>
+                            <template x-if="currentData.pengeluaranTetap.length === 0">
+                                <tr>
+                                    <td colspan="4" class="py-8 text-center text-slate-400 text-xs">Belum ada
+                                        pengeluaran tetap bulan ini.</td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 4. PENGELUARAN TIDAK TETAP -->
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+                <h2 class="text-base font-semibold text-slate-800 border-b border-slate-100 pb-3">Pengeluaran Tidak
+                    Tetap</h2>
+                <form @submit.prevent="addPengeluaranTidakTetap" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <input type="date" x-model="formPengeluaranTidakTetap.tanggal"
+                        class="border border-slate-200 rounded-xl px-2 py-2 text-xs focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50/50"
+                        required>
+                    <input type="text" x-model="formPengeluaranTidakTetap.keterangan" placeholder="Keterangan"
+                        class="border border-slate-200 rounded-xl px-2 py-2 text-xs focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50/50"
+                        required>
+                    <input type="number" x-model="formPengeluaranTidakTetap.kuantitas" placeholder="Qty" min="1"
+                        class="border border-slate-200 rounded-xl px-2 py-2 text-xs focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50/50"
+                        required>
+                    <input type="text" x-model="formPengeluaranTidakTetap.jumlah"
+                        @input="formatInputRupiah($event, formPengeluaranTidakTetap, 'jumlah')" placeholder="Total (Rp)"
+                        class="border border-slate-200 rounded-xl px-2 py-2 text-xs focus:ring-2 focus:ring-rose-500 outline-none bg-slate-50/50"
+                        required>
+                    <button type="submit"
+                        class="col-span-2 sm:col-span-4 bg-rose-600 hover:bg-rose-700 text-white font-medium py-2.5 rounded-xl text-sm transition shadow-sm shadow-rose-600/20">Tambah
+                        Pengeluaran Tidak Tetap</button>
+                </form>
+                <div class="overflow-x-auto max-h-48 overflow-y-auto pr-1">
+                    <table class="w-full text-left text-sm">
+                        <thead class="text-xs text-slate-400 uppercase border-b border-slate-100 sticky top-0 bg-white">
+                            <tr>
+                                <th class="py-2.5">Tgl</th>
+                                <th class="py-2.5">Keterangan</th>
+                                <th class="py-2.5">Qty</th>
+                                <th class="py-2.5">Jumlah</th>
+                                <th class="py-2.5 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-50">
+                            <template x-for="(item, index) in currentData.pengeluaranTidakTetap" :key="index">
+                                <tr class="hover:bg-slate-50/50 transition">
+                                    <td class="py-2.5 text-xs text-slate-500" x-text="item.tanggal"></td>
+                                    <td class="py-2.5 font-medium text-slate-700" x-text="item.keterangan"></td>
+                                    <td class="py-2.5 text-slate-600" x-text="item.kuantitas"></td>
+                                    <td class="py-2.5 text-slate-600"
+                                        x-text="formatRupiah(getCleanNumber(item.jumlah))"></td>
+                                    <td class="py-2.5 text-right"><button
+                                            @click="hapusItem('pengeluaranTidakTetap', index)"
+                                            class="text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg text-xs transition">Hapus</button>
+                                    </td>
+                                </tr>
+                            </template>
+                            <template x-if="currentData.pengeluaranTidakTetap.length === 0">
+                                <tr>
+                                    <td colspan="5" class="py-8 text-center text-slate-400 text-xs">Belum ada
+                                        pengeluaran tidak tetap.</td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 5. GOALS / TARGET -->
+        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 space-y-6">
+            <div class="border-b border-slate-100 pb-4">
+                <h2 class="text-base font-semibold text-slate-800">Goals & Target Pencapaian</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Kelola dan pantau target tahunan serta bulanan Anda secara
+                    terpisah.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                <!-- Goals Tahun Ini -->
+                <div class="space-y-4 bg-slate-50/70 p-5 rounded-2xl border border-slate-100">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-medium text-sm text-slate-700">📅 Goals Tahun <span x-text="tahunAktif"></span>
+                        </h3>
+                        <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg"
+                            x-text="hitungPersentaseTahun() + '% Selesai'"></span>
+                    </div>
+
+                    <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                        <div class="bg-indigo-600 h-full rounded-full transition-all duration-500"
+                            :style="`width: ${hitungPersentaseTahun()}%;`"></div>
+                    </div>
+
+                    <form @submit.prevent="addGoal('tahun')" class="flex gap-2">
+                        <input type="text" x-model="formGoalTahun" placeholder="Target tahun ini..."
+                            class="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                            required>
+                        <button type="submit"
+                            class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm transition">Tambah</button>
+                    </form>
+
+                    <ul class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        <template x-for="(goal, index) in currentGoalsTahun" :key="index">
+                            <li
+                                class="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-100 shadow-sm">
+                                <label class="flex items-center gap-2.5 text-sm cursor-pointer flex-1">
+                                    <input type="checkbox" @change="simpanData()" x-model="goal.selesai"
+                                        class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500">
+                                    <span :class="goal.selesai ? 'line-through text-slate-400' : 'text-slate-700'"
+                                        x-text="goal.teks"></span>
+                                </label>
+                                <button @click="hapusGoal('tahun', index)"
+                                    class="text-rose-400 hover:text-rose-600 text-xs ml-2 px-2 py-1">Hapus</button>
+                            </li>
+                        </template>
+                        <template x-if="currentGoalsTahun.length === 0">
+                            <li class="text-center text-slate-400 text-xs py-6">Belum ada goals tahun ini.</li>
+                        </template>
+                    </ul>
+                </div>
+
+                <!-- Goals Bulan Ini -->
+                <div class="space-y-4 bg-slate-50/70 p-5 rounded-2xl border border-slate-100">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-medium text-sm text-slate-700">🎯 Goals <span x-text="namaBulanTahun()"></span>
+                        </h3>
+                        <span class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg"
+                            x-text="hitungPersentaseBulan() + '% Selesai'"></span>
+                    </div>
+
+                    <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                        <div class="bg-emerald-600 h-full rounded-full transition-all duration-500"
+                            :style="`width: ${hitungPersentaseBulan()}%;`"></div>
+                    </div>
+
+                    <form @submit.prevent="addGoal('bulan')" class="flex gap-2">
+                        <input type="text" x-model="formGoalBulan" placeholder="Target bulan ini..."
+                            class="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                            required>
+                        <button type="submit"
+                            class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm transition">Tambah</button>
+                    </form>
+
+                    <ul class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        <template x-for="(goal, index) in currentData.goalsBulan" :key="index">
+                            <li
+                                class="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-slate-100 shadow-sm">
+                                <label class="flex items-center gap-2.5 text-sm cursor-pointer flex-1">
+                                    <input type="checkbox" @change="simpanData()" x-model="goal.selesai"
+                                        class="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500">
+                                    <span :class="goal.selesai ? 'line-through text-slate-400' : 'text-slate-700'"
+                                        x-text="goal.teks"></span>
+                                </label>
+                                <button @click="hapusGoal('bulan', index)"
+                                    class="text-rose-400 hover:text-rose-600 text-xs ml-2 px-2 py-1">Hapus</button>
+                            </li>
+                        </template>
+                        <template x-if="currentData.goalsBulan.length === 0">
+                            <li class="text-center text-slate-400 text-xs py-6">Belum ada goals bulan ini.</li>
+                        </template>
+                    </ul>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 🔔 NOTIFIKASI STATUS KEUANGAN / BOROS -->
+        <template x-if="hitungTotalPengeluaranBulanIni() > 0">
+            <div :class="{
+                'bg-rose-50 border-rose-200 text-rose-700': getStatusBoros().status === 'kritis' || getStatusBoros().status === 'bahaya',
+                'bg-amber-50 border-amber-200 text-amber-800': getStatusBoros().status === 'peringatan',
+                'bg-blue-50 border-blue-200 text-blue-700': getStatusBoros().status === 'aman',
+                'bg-emerald-50 border-emerald-200 text-emerald-700': getStatusBoros().status === 'hemat'
+            }" class="p-5 rounded-3xl border flex items-center justify-between shadow-sm transition-all duration-300">
+                <div class="flex items-center gap-3.5">
+                    <span class="text-2xl" x-text="
+                        getStatusBoros().status === 'kritis' || getStatusBoros().status === 'bahaya' ? '🚨' :
+                        getStatusBoros().status === 'peringatan' ? '⚠️' :
+                        getStatusBoros().status === 'aman' ? '💡' : '🎉'
+                    "></span>
+                    <div>
+                        <h4 class="text-xs font-bold uppercase tracking-wider opacity-75">Status Keuangan Bulan Ini</h4>
+                        <p class="text-sm font-semibold mt-0.5" x-text="getStatusBoros().pesan"></p>
+                    </div>
+                </div>
+                <div class="text-right hidden sm:block">
+                    <span class="text-xs opacity-75 block">Rasio Pengeluaran</span>
+                    <span class="text-sm font-bold"
+                        x-text="Math.round((hitungTotalPengeluaranBulanIni() / (hitungTotalPemasukanBulanIni() || 1)) * 100) + '%'"></span>
+                </div>
+            </div>
+        </template>
+
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
